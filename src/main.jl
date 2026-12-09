@@ -36,6 +36,7 @@ mutable struct EconometricModel{
         <:AbstractVector{<:AbstractString},
         },
     VC<:Union{<:Type{<:VCE},<:VCE},
+    P<:MatrixTerm,
     } <: EconometricsModel
     estimator::E
     f::F
@@ -51,6 +52,8 @@ mutable struct EconometricModel{
     vars::N
     iv::Int
     vce::VC
+    predictors::P
+    prediction_columns::Vector{Int}
     function EconometricModel(
         estimator::Type{<:Union{EconometricModel,ModelEstimator}},
         f::FormulaTerm,
@@ -65,7 +68,7 @@ mutable struct EconometricModel{
             decompose(deepcopy(f), data, contrasts, wts, panel, time, estimator, vce)
         
         if isa(estimator, Union{NominalResponse,OrdinalResponse})
-            @unpack categories = estimator
+            (; categories) = estimator
             y = [findfirst(isequal(x), categories) for x in y]
             @assert length(categories) > 1
         end
@@ -79,6 +82,9 @@ mutable struct EconometricModel{
             coefnames(exogenous.lhs),
             convert(Vector{String}, vcat(coefnames(exogenous.rhs), coefnames(iv.lhs))),
             )
+        predictors = MatrixTerm((exogenous.rhs, MatrixTerm(iv.lhs)))
+        prediction_columns = isa(estimator, OrdinalResponse) ?
+            collect(2:size(X, 2) + 1) : collect(1:size(X, 2) + size(z, 2))
         new{
             typeof(estimator),
             typeof(f),
@@ -88,6 +94,7 @@ mutable struct EconometricModel{
             typeof(ŷ),
             typeof(vars),
             typeof(vce),
+            typeof(predictors),
         }(
             estimator,
             f,
@@ -103,6 +110,8 @@ mutable struct EconometricModel{
             vars,
             size(Z, 2),
             vce,
+            predictors,
+            prediction_columns,
         )
     end
 end
@@ -122,7 +131,7 @@ function show(io::IO, obj::EconometricModel{<:LinearModelEstimators})
     end
     println(io, clean_fm(obj))
     println(io, "Variance Covariance Estimator: $(obj.vce)")
-    show(io, coeftable(obj))
+    show(io, MIME"text/plain"(), coeftable(obj))
 end
 function show(io::IO, obj::EconometricModel{<:ContinuousResponse})
     if !isfitted(obj)
@@ -157,7 +166,7 @@ function show(io::IO, obj::EconometricModel{<:ContinuousResponse})
     end
     println(io, clean_fm(obj))
     println(io, "Variance Covariance Estimator: $(obj.vce)")
-    show(io, coeftable(obj))
+    show(io, MIME"text/plain"(), coeftable(obj))
 end
 function show(io::IO, obj::EconometricModel{<:NominalResponse})
     if !isfitted(obj)
@@ -181,7 +190,7 @@ function show(io::IO, obj::EconometricModel{<:NominalResponse})
         println(io, @sprintf("LR Test: %.2f ∼ χ²(%i) ⟹ Pr > χ² = %.4f", lr, k, p))
     end
     println(io, clean_fm(obj))
-    show(io, coeftable(obj))
+    show(io, MIME"text/plain"(), coeftable(obj))
 end
 function show(io::IO, obj::EconometricModel{<:OrdinalResponse})
     if !isfitted(obj)
@@ -204,7 +213,7 @@ function show(io::IO, obj::EconometricModel{<:OrdinalResponse})
         println(io, @sprintf("LR Test: %.2f ∼ χ²(%i) ⟹ Pr > χ² = %.4f", lr, k, p))
     end
     println(io, clean_fm(obj))
-    show(io, coeftable(obj))
+    show(io, MIME"text/plain"(), coeftable(obj))
 end
 function fit(
     estimator::Type{<:Union{EconometricModel,ModelEstimator}},

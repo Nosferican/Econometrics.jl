@@ -1,3 +1,18 @@
+function instrument_matrix(X, Z, z, wts)
+    instruments = hcat(X, Z)
+    rootweights = sqrt.(wts)
+    F = qr(instruments .* rootweights, ColumnNorm())
+    instrument_rank = count(x -> abs(x) ≥ √eps(), diag(F.R))
+    exogenous_rank = count(x -> abs(x) ≥ √eps(), diag(qr(X .* rootweights, ColumnNorm()).R))
+    instrument_rank - exogenous_rank ≥ size(z, 2) ||
+        throw(ArgumentError("Insufficient number of instruments."))
+    if instrument_rank < size(instruments, 2)
+        columns = sort!(F.p[1:instrument_rank])
+        instruments = instruments[:, columns]
+    end
+    instruments
+end
+
 @views function fit(estimator::LinearModelEstimators,
 					X::AbstractMatrix,
 					y::AbstractVector,
@@ -15,18 +30,8 @@
     Z = transform(estimator, Z, wts)
     wts = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            count(x -> lin_ind > size(X, 2) + 1) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, wts)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(wts) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
@@ -47,7 +52,7 @@
 	X̃, y, β, Ψ, ŷ, wts, lin_ind
 end
 @views function fit!(obj::EconometricModel{<:LinearModelEstimators})
-	@unpack estimator, X, y, z, Z, wts = obj
+	(; estimator, X, y, z, Z, wts) = obj
     if !isa(wts, Weights)
         wts = FrequencyWeights(wts)
     else
@@ -59,18 +64,8 @@ end
     Z = transform(estimator, Z, wts)
     wts = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            count(x -> lin_ind > size(X, 2) + 1) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, wts)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(wts) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
@@ -90,12 +85,18 @@ end
     ŷ = isempty(z) ? X̃ * β : hcat(X, z)[:,lin_ind] * β
 	X = X̃
 	wts = FrequencyWeights(collect(wts))
-	@pack! obj = X, y, β, Ψ, ŷ, wts
+	obj.X = X
+	obj.y = y
+	obj.β = β
+	obj.Ψ = Ψ
+	obj.ŷ = ŷ
+	obj.wts = wts
+	obj.prediction_columns = obj.prediction_columns[lin_ind]
 	obj.vars = (obj.vars[1], obj.vars[2][lin_ind])
 	obj
 end
 @views function fit!(obj::EconometricModel{<:ContinuousResponse})
-	@unpack estimator, X, y, z, Z, wts = obj
+	(; estimator, X, y, z, Z, wts) = obj
     if !isa(wts, Weights)
         wts = FrequencyWeights(wts)
     else
@@ -108,20 +109,8 @@ end
     Z = transform(estimator, Z, wts)
     w = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            F₀ = bunchkaufman(Hermitian(X' * Diagonal(w) * X), true, check = false)
-            num_of_linear_independent_exogenous_vars = count(x -> abs(x) ≥ √eps(), F₀.D)
-            (length(lin_ind) - num_of_linear_independent_exogenous_vars) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, w)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(w) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
@@ -143,7 +132,12 @@ end
     ŷ .= y₀ .- û
 	X = X̃
 	y = y₀
-	@pack! obj = X, y, β, Ψ, ŷ
+	obj.X = X
+	obj.y = y
+	obj.β = β
+	obj.Ψ = Ψ
+	obj.ŷ = ŷ
+	obj.prediction_columns = obj.prediction_columns[lin_ind]
 	obj.vars = (obj.vars[1], obj.vars[2][lin_ind])
 	obj
 end
@@ -172,8 +166,8 @@ Obtain Ω for a multinomial regression by building the matrix by blocks.
   Hermitian(Σ)
 end
 @views function fit!(obj::EconometricModel{<:NominalResponse})
-	@unpack estimator, X, y, z, Z, wts = obj
-	@unpack categories = estimator
+	(; estimator, X, y, z, Z, wts) = obj
+	(; categories) = estimator
     @assert isempty(z) && isempty(Z) "Nominal response models can only contain exogenous features"
     b = mapreduce(elem -> (eachindex(categories) .== elem)', vcat, y)
     F = qr(X, ColumnNorm())
@@ -223,13 +217,18 @@ end
     Ψ = Hermitian(inv(bunchkaufman!(obtain_Ω(X, μ, wts))))
     ŷ = X * β
     β = collect(vec(β)[size(X, 2) + 1:end])
-	@pack! obj = X, y, β, Ψ, ŷ
+	obj.X = X
+	obj.y = y
+	obj.β = β
+	obj.Ψ = Ψ
+	obj.ŷ = ŷ
+	obj.prediction_columns = obj.prediction_columns[lin_ind]
 	obj.vars = (obj.vars[1], obj.vars[2][lin_ind])
 	obj
 end
 @views function fit!(obj::EconometricModel{<:OrdinalResponse})
-	@unpack estimator, X, y, z, Z, wts = obj
-	@unpack categories = estimator
+	(; estimator, X, y, z, Z, wts) = obj
+	(; categories) = estimator
     @assert isempty(z) && isempty(Z) "Ordinal response models can only contain exogenous features"
     F = qr(X, ColumnNorm())
     qrr = count(x -> abs(x) ≥ √eps(), diag(F.R))
@@ -239,59 +238,49 @@ end
     else
         lin_ind = collect(1:size(F, 2))
     end
-    m, n = size(X)
+    n = size(X, 2)
     xs = 1:n
     ks = length(categories) - 1
     ζs = n + 1:(n + ks)
-    δ₀ = mapreduce(x -> (1:ks .== x - 1)', vcat, y)
-    δ₁ = mapreduce(x -> (1:ks .== x)', vcat, y)
-    η = Vector{Union{Float64,Dual}}(undef, m)
-    ζ = vcat(-Inf, similar(η, ks), Inf)
-    y₁ = y .+ 1
-    Y₀ = similar(η)
-    Y₁ = similar(η)
-    F₀ = similar(η)
-    F₁ = similar(η)
-    f₀ = similar(η)
-    f₁ = similar(η)
-    pr = similar(η)
-    θ₁ = ones(ks)
     function f(β)
-      η .= X * β[xs]
-      ζ[2:end - 1] .= cumsum(vcat(β[n + 1], exp.(β[n + 2:end])))
-      Y₀ .= max.(-100, ζ[y] - η)
-      Y₁ .= min.(100, ζ[y₁] - η)
-      F₀ .= cdf.(Logistic(), Y₀)
-      F₁ .= cdf.(Logistic(), Y₁)
-      pr .= F₁ .- F₀
-      -sum(w * log(p) for (w, p) ∈ zip(wts, pr))
-    end
-    function g!(G, β)
-      ζ[2:end - 1] .= cumsum(vcat(β[n + 1], exp.(β[n + 2:end])))
-      η .= X * β[xs]
-      Y₀ .= max.(-100, ζ[y] - η)
-      Y₁ .= min.(100, ζ[y₁] - η)
-      F₀ .= cdf.(Logistic(), Y₀)
-      F₁ .= cdf.(Logistic(), Y₁)
-      pr .= F₁ .- F₀
-      f₀ .= pdf.(Logistic(), Y₀)
-      f₁ .= pdf.(Logistic(), Y₁)
-      G[xs] .= X' * (wts .* (f₁ .- f₀) ./ pr)
-      g2 = - (δ₁ .* f₁ .- δ₀ .* f₀)' * (wts ./ pr)
-      θ₁[2:end] .= exp.(β[ζs[2:end]])
-      G[ζs] .= diagm((d => θ₁[1:ks - d] for d ∈ 0:ks - 1)...) * g2
+        η = X * β[xs]
+        ζ = cumsum(vcat(β[n + 1], exp.(β[n + 2:end])))
+        loss = zero(eltype(β))
+        for i in eachindex(y)
+            category = y[i]
+            logpr = if category == 1
+                logcdf(Logistic(), ζ[1] - η[i])
+            elseif category == ks + 1
+                logccdf(Logistic(), ζ[end] - η[i])
+            else
+                # Evaluate the logistic CDF difference without subtracting probabilities.
+                logcdf(Logistic(), ζ[category] - η[i]) +
+                    logccdf(Logistic(), ζ[category - 1] - η[i]) +
+                    log1mexp(-exp(β[n + category]))
+            end
+            loss -= wts[i] * logpr
+        end
+        loss
     end
     β₀ = vcat(zero(xs), log.(1:ks))
-    td = TwiceDifferentiable(f, g!, β₀, autodiff = :forwarddiff)
-    β = optimize(td, β₀) |> minimizer
+    td = TwiceDifferentiable(f, β₀, autodiff = AutoForwardDiff())
+    result = optimize(td, β₀)
+    Optim.converged(result) || throw(ConvergenceException(Optim.iterations(result)))
+    β = minimizer(result)
     H = hessian!(td, β)
     Ψ = inv(bunchkaufman!(Hermitian(H)))
     A = Matrix(1.0I, size(Ψ)...)
+    θ₁ = vcat(1.0, exp.(β[n + 2:end]))
     A[ζs, ζs] .= diagm((d => θ₁[1:ks + d] for d ∈ 0:-1:1 - ks)...)
     Ψ = Hermitian(A * Ψ * A')
     ŷ = X * β[1:size(X, 2)]
     β[n + 1:end] .= cumsum(vcat(β[n + 1], exp.(β[n + 2:end])))
-	@pack! obj = X, y, β, Ψ, ŷ
+	obj.X = X
+	obj.y = y
+	obj.β = β
+	obj.Ψ = Ψ
+	obj.ŷ = ŷ
+	obj.prediction_columns = obj.prediction_columns[lin_ind]
 	obj.vars = (obj.vars[1], obj.vars[2][lin_ind .+ 1])
 	obj
 end

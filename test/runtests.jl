@@ -1,9 +1,12 @@
 using Econometrics, Test
 using Econometrics: ConvergenceException
-using CSV, RDatasets, CategoricalArrays
+using CSV, CategoricalArrays, DataFrames
 using MLJBase: MLJBase
 using MLJModelInterface: MLJModelInterface
-using WooldridgeDatasets: wooldridge
+
+include("TestDatasets.jl")
+using .TestDatasets: dataset
+import .TestDatasets
 
 for file in [
     "exceptions",
@@ -11,6 +14,7 @@ for file in [
     "mlogit",
     "ologit",
     "formula_display",
+    "prediction",
     "mlj",
     "issues",
     "docs"

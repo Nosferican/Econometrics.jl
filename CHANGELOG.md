@@ -1,3 +1,63 @@
+# v0.3.0 (unreleased)
+
+## Breaking changes
+
+- Require Julia 1.13 or later, up from Julia 1.11.
+- Use `EconometricsMLJRegressor` for continuous MLJ targets.
+  `EconometricsMLJModel` now handles nominal and ordinal classification only;
+  its internal fit result also retains the training target's categorical pool.
+- Update dependency compatibility, including Optim 2 and StatsFuns 2.
+
+## Features
+
+- Add Tables-compatible `predict(model, newdata)` for linear, multinomial, and
+  ordinal models, reusing fitted transformations, contrasts, and retained columns.
+- Add structural 2SLS prediction using observed endogenous regressors without
+  requiring instruments in new data.
+- Add structural (`xb`) new-data prediction for panel and absorbed-effects
+  models, excluding group-specific effects. Existing `predict(model)` behavior
+  remains unchanged.
+- Add deterministic MLJ regression, categorical-distribution prediction,
+  target-pool preservation, and working cross-validation.
+
+## Bug fixes
+
+- Restore formatted coefficient tables for linear, multinomial, and ordinal
+  model displays with current StatsBase.
+- Evaluate ordinal likelihoods in log space with ForwardDiff derivatives,
+  check optimizer convergence, and transform threshold covariance at the optimum.
+- Replace the unfinished linear `adjr2` implementation with adjusted R-squared.
+  IV and no-intercept models continue to return `NaN`.
+- Detect intercepts from fitted predictor terms, including explicit `0` and
+  `-1` formulas, when computing linear-model statistics.
+- Select independent instruments with pivoted QR and check identification after
+  removing redundant instruments across linear fitting paths.
+- Bound fixed-effects alternating projections to 10,000 sweeps and check
+  convergence over a complete sweep, raising `ConvergenceException` on failure.
+- Forward supplied frequency weights through MLJ fitting.
+
+## Miscellaneous
+
+- Remove Parameters in favor of native Julia destructuring.
+- Remove unused direct JLLWrappers and CompilerSupportLibraries_jll dependencies.
+- Use an explicit test project and Julia package workspace.
+- Replace Weave documentation with Documenter HTML examples and shared doctests;
+  remove the Quarto development tooling.
+- Configure Linux, Windows, and macOS CI, tagged-release builds, and documentation
+  deployment permissions and credentials.
+- Add regression tests for new-data prediction, adjusted R-squared, redundant
+  and insufficient instruments, and fixed-effects convergence.
+
+## Migration
+
+- Upgrade Julia before updating to 0.3.
+- Use `EconometricsMLJRegressor(formula = ..., label = ...)` for continuous MLJ
+  targets, and `EconometricsMLJModel(model = EconometricModel, formula = ...,
+  label = ...)` for categorical targets.
+- Qualify prediction calls when using both APIs:
+  `Econometrics.predict(fitted_model, newdata)` versus
+  `MLJBase.predict(machine, newdata)`.
+
 # v0.2.8
 
 ## Features

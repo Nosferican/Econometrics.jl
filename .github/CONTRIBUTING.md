@@ -25,4 +25,12 @@ The process usually follows:
 
 - Any change to the code base should successfully pass the test suite.
 
+- With Julia 1.13 or later, run the tests from the package root with
+  `julia --project -e 'using Pkg; Pkg.test()'`. Test dependencies are defined
+  in the `test` workspace project.
+
+- Build the documentation separately with
+  `julia --project=docs -e 'using Pkg; Pkg.instantiate(); include("docs/make.jl")'`.
+  Doctests run both in the test suite and during the documentation build.
+
 - The code style should follow that currently being used at the base branch of the project.
