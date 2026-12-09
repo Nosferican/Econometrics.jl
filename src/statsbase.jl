@@ -164,32 +164,79 @@ function leverage(obj::EconometricModel)
 end
 residuals(obj::EconometricModel{<:LinearModelEstimators}) = response(obj) - fitted(obj)
 function residuals(obj::EconometricModel{<:NominalResponse})
-    @unpack y = obj
-    @unpack categories = obj.estimator
+    (; y) = obj
+    (; categories) = obj.estimator
     # Change from levels to the categories after StatsModels patch
     l = levels(y)
     y = [findfirst(isequal(x), l) for x in y]
     b = mapreduce(elem -> (eachindex(categories) .== elem)', vcat, y)
     b - predict(obj)
 end
+"""
+    predict(obj::EconometricModel)
+    predict(obj::EconometricModel, newdata)
+
+Predict responses from a fitted model. With `newdata`, use the fitted formula,
+contrasts and retained model-matrix columns. Linear models return a vector;
+nominal and ordinal models return a matrix with one probability column per
+category, in `obj.estimator.categories` order.
+
+For 2SLS, supply the observed endogenous regressors, not their first-stage
+projections; instruments and the response are not required. Panel models use
+the structural linear prediction (`xb`), excluding group-specific effects.
+No panel identifiers or absorbed variables are required unless used as regressors.
+Missing required values and unseen categorical levels raise errors.
+
+Without `newdata`, preserve the fitted-sample behavior, including the estimator's
+panel transformations and absorbed effects.
+"""
 predict(obj::EconometricModel) = fitted(obj)
+
+function prediction_matrix(obj::EconometricModel, newdata)
+    isfitted(obj) || throw(ArgumentError("Model has not been fitted."))
+    data = columntable(newdata)
+    isempty(data) && throw(ArgumentError("Prediction data must contain at least one column."))
+    for name in termvars(obj.predictors)
+        hasproperty(data, name) ||
+            throw(ArgumentError("Prediction data is missing required column: $name"))
+        any(ismissing, getproperty(data, name)) &&
+            throw(ArgumentError("Prediction column $name contains missing values."))
+    end
+    isempty(first(data)) && return zeros(0, length(obj.prediction_columns))
+    X = modelcols(obj.predictors, data)
+    X[:, obj.prediction_columns]
+end
+
+predict(obj::EconometricModel{<:LinearModelEstimators}, newdata) =
+    prediction_matrix(obj, newdata) * coef(obj)
+
+function predict(obj::EconometricModel{<:NominalResponse}, newdata)
+    X = prediction_matrix(obj, newdata)
+    k = length(obj.estimator.categories)
+    β = reshape(coef(obj), size(X, 2), k - 1)
+    η = hcat(zeros(size(X, 1)), X * β)
+    softmax(η; dims = 2)
+end
+
+function predict(obj::EconometricModel{<:OrdinalResponse}, newdata)
+    X = prediction_matrix(obj, newdata)
+    ordinal_probabilities(obj, X * coef(obj)[1:size(X, 2)])
+end
+
 predict(obj::EconometricModel{<:NominalResponse}) =
     mapslices(softmax, fitted(obj), dims = 2)
-function predict(obj::EconometricModel{<:OrdinalResponse})
-    y = response(obj)
-    ŷ = fitted(obj)
+predict(obj::EconometricModel{<:OrdinalResponse}) = ordinal_probabilities(obj, fitted(obj))
+
+function ordinal_probabilities(obj::EconometricModel{<:OrdinalResponse}, η)
     β = coef(obj)
     outcomes = obj.estimator.categories
     ζ = vcat(-Inf, β[end-length(outcomes)+2:end], Inf)
-    mapreduce(
-        row ->
-            (
-                cdf.(Logistic(), ζ[2:end] .- ŷ[row]) .-
-                cdf.(Logistic(), ζ[1:end-1] .- ŷ[row])
-            )',
-        vcat,
-        eachindex(y),
-    )
+    probabilities = Matrix{Float64}(undef, length(η), length(outcomes))
+    for j in eachindex(outcomes), i in eachindex(η)
+        probabilities[i, j] =
+            cdf(Logistic(), ζ[j + 1] - η[i]) - cdf(Logistic(), ζ[j] - η[i])
+    end
+    probabilities
 end
 """
 	coeftable(obj::EconometricModel;

@@ -27,6 +27,11 @@ The second assumption Econometrics.jl makes about the data is that categorical d
 
 Lastly, the package currently assumes in-memory data.
 
+Ordinal logistic regression uses Optim.jl 2 with ForwardDiff automatic
+differentiation. Its likelihood is evaluated in log space to avoid subtracting
+nearly equal cumulative probabilities. A fit that does not converge raises a
+`ConvergenceException`.
+
 ## Specifying a Model
 
 Statistical models use a formula with formulae syntax to specify the relation among the various features. For example, Econometrics.jl uses the following syntax
@@ -35,11 +40,18 @@ Statistical models use a formula with formulae syntax to specify the relation am
 modelformula = @formula(response ~ exogenous + (endogenous ~ instruments) + absorb(high_dimensional_controls))
 ```
 
-where the right-hand side is the response and the left-hand side has
+where the left-hand side is the response and the right-hand side has
 
 - exogenous variables
 - potentially endogenous features and additional instruments
 - high dimensional controls
+
+```jldoctest
+julia> using Econometrics
+
+julia> @formula(y ~ x) isa Econometrics.FormulaTerm
+true
+```
 
 Formulas also allow for passing special terms such as interactions and special terms (e.g., `lag`, `lead`, `poly`). These have limited support at the moment.
 
@@ -67,3 +79,41 @@ model = ModelType(formula, data, args...; kwargs...)
 fit!(model, args..., kwargs...)
 coeftable(model, args..., kwargs...)
 ```
+
+### Predicting new observations
+
+Pass any Tables.jl-compatible table to `predict(model, newdata)`. The response
+column is not needed. Prediction reuses the fitted formula transformations,
+categorical contrasts and retained columns; it does not fit a new schema.
+Missing required values and previously unseen categorical levels raise errors.
+
+```@example prediction
+using Econometrics
+data = (y = [2.0, 4.1, 5.9, 8.0], x = [1.0, 2.0, 3.0, 4.0])
+model = fit(EconometricModel, @formula(y ~ x), data)
+predict(model, (x = [2.5, 5.0],))
+```
+
+Linear models return a vector. Multinomial and ordinal logistic models return
+an observations-by-categories probability matrix, with columns ordered as
+`model.estimator.categories`.
+
+For 2SLS models, predictions use the observed endogenous regressors and the
+second-stage coefficients, not first-stage projections. For example, a model
+with formula `y ~ x + (d ~ z)` needs only `x` and `d` in new data, not `y` or `z`.
+
+New-data predictions for between, random-effects and absorbed fixed-effects
+models follow Stata's default `xb` convention: use the fitted intercept and
+regressor coefficients, excluding group-specific effects. Neither panel
+identifiers nor absorbed variables are needed unless they also appear as
+regressors. This differs from `predict(model)` without new data, which retains
+the existing fitted-sample behavior and panel transformations.
+
+### MLJ prediction
+
+Use `EconometricsMLJRegressor(formula = @formula(y ~ x), label = :y)` for
+deterministic linear predictions, including 2SLS formulas. Use
+`EconometricsMLJModel(model = EconometricModel, formula = @formula(y ~ x), label = :y)`
+for nominal or ordered categorical targets. Its predictions are MLJ categorical
+distributions, with the original target pool preserved, including zero probability
+for target levels absent from the fitting sample.

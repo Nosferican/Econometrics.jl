@@ -35,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        julia-version: ['1.11']
+        julia-version: ['1.13']
         julia-arch: [x64]
         os: [ubuntu-22.04]
     steps:
@@ -60,6 +60,14 @@ jobs:
       - uses: codecov/codecov-action@v4
         with:
           files: lcov.info
+
+  docs:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13'
       - uses: julia-actions/julia-docdeploy@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
