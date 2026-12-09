@@ -13,6 +13,9 @@ using Pkg; Pkg.add("Econometrics") # one alternative
 
 The package manager will automatically resolve which release version for Econometrics.jl is compatible with the environment in use.
 
+Version 0.3 requires Julia 1.13 or later. Environments constrained to Julia
+1.11 or 1.12 should remain on a compatible 0.2 release.
+
 The package manager allows for other experiences such as using the development version of the package through
 
 ```
@@ -31,6 +34,10 @@ Ordinal logistic regression uses Optim.jl 2 with ForwardDiff automatic
 differentiation. Its likelihood is evaluated in log space to avoid subtracting
 nearly equal cumulative probabilities. A fit that does not converge raises a
 `ConvergenceException`.
+
+Absorbed fixed effects use alternating projections, with convergence checked
+over complete sweeps. Failure to converge within 10,000 sweeps raises a
+`ConvergenceException` rather than iterating indefinitely.
 
 ## Specifying a Model
 
@@ -117,3 +124,12 @@ deterministic linear predictions, including 2SLS formulas. Use
 for nominal or ordered categorical targets. Its predictions are MLJ categorical
 distributions, with the original target pool preserved, including zero probability
 for target levels absent from the fitting sample.
+
+When migrating from 0.2, use `EconometricsMLJRegressor` instead of
+`EconometricsMLJModel` for continuous targets. The latter is a probabilistic
+classifier, not a linear regressor.
+
+The statistical-model and MLJ prediction APIs are separate functions. When
+using both packages, call `Econometrics.predict(fitted_model, newdata)` for a
+core fitted model and `MLJBase.predict(machine, newdata)` for an MLJ machine
+to avoid an ambiguous unqualified `predict` import.

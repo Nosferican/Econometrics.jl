@@ -18,8 +18,8 @@
 [bsi]: https://github.com/Nosferican/Econometrics.jl/workflows/CI/badge.svg
 [bsu]: https://github.com/Nosferican/Econometrics.jl/actions?workflow=CI
 
-[pei]: https://juliaci.github.io/NanosoldierReports/pkgeval_badges/E/Econometrics.svg
-[peu]: https://juliaci.github.io/NanosoldierReports/pkgeval_badges/report.html
+[pei]: https://perf.julialang.org/badges/pkgeval/Econometrics.svg
+[peu]: https://perf.julialang.org/?tab=eco-pkgeval&pkg=Econometrics
 
 <!-- Citation -->
 

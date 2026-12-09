@@ -3,7 +3,7 @@ uuid = "4d6a76a9-bfbc-5492-8924-cf6ed7875f06"
 license = "ISC"
 description = "Econometrics in Julia"
 maintainer = "José Bayoán Santiago Calderón"
-version = "0.2.11"
+version = "0.3.0"
 
 [workspace]
 projects = ["test"]
@@ -11,11 +11,9 @@ projects = ["test"]
 [deps]
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
 CategoricalArrays = "324d7699-5711-5eae-9e2f-1d82baa6b597"
-CompilerSupportLibraries_jll = "e66e0078-7015-5450-92f7-15fbd957f2ae"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
-JLLWrappers = "692b3bcd-3c85-4b1f-b108-f13ce0eb3210"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 MLJModelInterface = "e80e1ace-859a-464e-9ed9-23947d8ae3ea"
 Optim = "429524aa-4258-5aef-a3af-852621145aeb"
@@ -32,7 +30,6 @@ CategoricalArrays = "1.1"
 Distributions = "0.25.136"
 FillArrays = "1.19"
 ForwardDiff = "1.5"
-JLLWrappers = "1.8"
 MLJModelInterface = "1.12.2"
 Optim = "2.3.2"
 StatsBase = "0.34.14"

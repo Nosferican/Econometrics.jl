@@ -18,7 +18,7 @@ Return whether the model has an intercept.
 """
 hasintercept(obj::EconometricModel) = true
 hasintercept(obj::EconometricModel{<:LinearModelEstimators}) =
-    !any(t -> isa(t, InterceptTerm{false}), terms(obj.f.rhs))
+    hasintercept(obj.predictors)
 islinear(obj::EconometricModel{<:LinearModelEstimators}) =
     !(isa(obj.estimator, NominalResponse) || isa(obj.estimator, OrdinalResponse))
 nulldeviance(obj::EconometricModel{<:LinearModelEstimators}) =
@@ -80,14 +80,9 @@ r2(obj::EconometricModel{<:LinearModelEstimators}) =
     (isiv(obj) || !hasintercept(obj)) ? NaN : rss(obj) |> (r -> 1 - r / (r + mss(obj)))
 function adjr2(obj::EconometricModel{<:LinearModelEstimators})
     (isiv(obj) || !hasintercept(obj)) && return (NaN)
-    ℓℓ = loglikelihood(obj)
-    ℓℓ₀ = nullloglikelihood(obj)
-    k = dof(obj)
-    if variant == :McFadden
-        1 - (ll - k) / ll0
-    else
-        error(":McFadden is the only currently supported variant")
-    end
+    n = nobs(obj)
+    k = dof(obj) - dispersion(obj)
+    1 - (1 - r2(obj)) * (n - 1) / (n - k)
 end
 informationmatrix(obj::EconometricModel; expected::Bool = true) = obj.Ψ
 """

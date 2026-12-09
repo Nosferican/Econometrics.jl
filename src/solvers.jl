@@ -1,3 +1,18 @@
+function instrument_matrix(X, Z, z, wts)
+    instruments = hcat(X, Z)
+    rootweights = sqrt.(wts)
+    F = qr(instruments .* rootweights, ColumnNorm())
+    instrument_rank = count(x -> abs(x) ≥ √eps(), diag(F.R))
+    exogenous_rank = count(x -> abs(x) ≥ √eps(), diag(qr(X .* rootweights, ColumnNorm()).R))
+    instrument_rank - exogenous_rank ≥ size(z, 2) ||
+        throw(ArgumentError("Insufficient number of instruments."))
+    if instrument_rank < size(instruments, 2)
+        columns = sort!(F.p[1:instrument_rank])
+        instruments = instruments[:, columns]
+    end
+    instruments
+end
+
 @views function fit(estimator::LinearModelEstimators,
 					X::AbstractMatrix,
 					y::AbstractVector,
@@ -15,18 +30,8 @@
     Z = transform(estimator, Z, wts)
     wts = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            count(x -> lin_ind > size(X, 2) + 1) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, wts)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(wts) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
@@ -59,18 +64,8 @@ end
     Z = transform(estimator, Z, wts)
     wts = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            count(x -> lin_ind > size(X, 2) + 1) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, wts)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(wts) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(wts) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
@@ -114,20 +109,8 @@ end
     Z = transform(estimator, Z, wts)
     w = transform(estimator, FrequencyWeights(wts))
     if !isempty(z)
-        Z̃ = hcat(X, Z)
-        F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true, check = false)
-        bkr = count(x -> abs(x) ≥ √eps(), F.D)
-		if bkr < size(F, 2)
-            lin_ind = sort!(F.p[sortperm(F.p)[1:bkr]])
-            F₀ = bunchkaufman(Hermitian(X' * Diagonal(w) * X), true, check = false)
-            num_of_linear_independent_exogenous_vars = count(x -> abs(x) ≥ √eps(), F₀.D)
-            (length(lin_ind) - num_of_linear_independent_exogenous_vars) ≥ size(z, 2) ||
-                throw(ArgumentError("Insufficient number of instruments."))
-            Z̃ = Z̃[:,lin_ind]
-            F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
-        else
-            lin_ind = collect(1:size(F, 2))
-        end
+        Z̃ = instrument_matrix(X, Z, z, w)
+        F = bunchkaufman(Hermitian(Z̃' * Diagonal(w) * Z̃), true)
         γ = F \ (Z̃' * Diagonal(w) * z)
         X̃ = hcat(X, Z̃ * γ)
     else
