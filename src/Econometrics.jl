@@ -4,6 +4,7 @@
     Econometrics in Julia.
 """
 module Econometrics
+using ADTypes: AutoForwardDiff
 using Base.Iterators: flatten
 using CategoricalArrays: CategoricalArrays, CategoricalValue, categorical, levels, levels!, isordered, ordered!
 using Distributions:
@@ -14,16 +15,17 @@ using Distributions:
     Chisq,
     FDist,
     logpdf,
+    logcdf,
+    logccdf,
     Logistic,
     Normal,
-    pdf,
     TDist,
 # Statistics
     mean,
     quantile,
     var
 using FillArrays: FillArrays, Ones
-using ForwardDiff: ForwardDiff, Dual, value
+using ForwardDiff: ForwardDiff
 using LinearAlgebra:
     LinearAlgebra,
     bunchkaufman,
@@ -40,11 +42,10 @@ using LinearAlgebra:
     UpperTriangular
 using MLJModelInterface: MLJModelInterface, MLJModelInterface, Probabilistic
 using Optim: Optim, hessian!, optimize, minimizer, TwiceDifferentiable
-using Parameters: Parameters, @unpack, @pack!
 using Printf: Printf, @sprintf
 using StatsBase:
     StatsBase, aic, aicc, bic, harmmean, FrequencyWeights, CoefTable, ConvergenceException, Weights
-using StatsFuns: StatsFuns, softmax
+using StatsFuns: StatsFuns, softmax, log1mexp
 using StatsModels:
     StatsModels,
     AbstractContrasts,
@@ -167,6 +168,7 @@ export @formula,
     hasintercept,
     EconometricModel,
     EconometricsMLJModel,
+    EconometricsMLJRegressor,
     absorb,
     BetweenEstimator,
     RandomEffectsEstimator,

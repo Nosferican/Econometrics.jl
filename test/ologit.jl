@@ -1,5 +1,20 @@
 # Ordinal Models
 @testset "Ordinal Models" begin
+    @testset "Binary response with extreme predictors and frequency weights" begin
+        data = DataFrame(
+            x = repeat([-1000.0, -1.0, 0.0, 1.0, 1000.0], inner = 4),
+            y = categorical(
+                [1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2],
+                ordered = true,
+            ),
+            w = fill(2, 20),
+        )
+        model = fit(EconometricModel, @formula(y ~ x), data, wts = :w)
+        replicated = fit(EconometricModel, @formula(y ~ x), repeat(data, inner = 2))
+        @test coef(model) ≈ [log(3), 0.0] atol = 1e-6
+        @test coef(model) ≈ coef(replicated)
+        @test vcov(model) ≈ vcov(replicated)
+    end
     data =
         dataset("Ecdat", "Kakadu") |>
         (data -> select(data, [:RecParks, :Sex, :Age, :Schooling]))

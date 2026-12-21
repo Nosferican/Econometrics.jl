@@ -38,7 +38,7 @@ struct BetweenEstimator <: LinearModelEstimators
     groups::Vector{Vector{Int}}
 end
 function show(io::IO, estimator::BetweenEstimator)
-    @unpack effect, groups = estimator
+    (; effect, groups) = estimator
     println(io, "Between Estimator")
     println(io, "$effect with $(sum(length, groups)) groups")
     T = length.(groups)
@@ -92,7 +92,7 @@ end
 function show(io::IO, estimator::RandomEffectsEstimator)
     pid, D = estimator.pid
     tid, T = estimator.tid
-    @unpack idiosyncratic, individual = estimator
+    (; idiosyncratic, individual) = estimator
     println(io, "One-way Random Effect Model")
     println(io, "Longitudinal dataset: $pid, $tid")
     L = length.(D)

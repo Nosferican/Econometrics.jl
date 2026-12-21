@@ -11,6 +11,8 @@ The API allows for:
 ```@docs
 Econometrics
 EconometricModel
+EconometricsMLJModel
+EconometricsMLJRegressor
 ```
 
 ## Statistical/Regression Model Abstraction

@@ -9,4 +9,5 @@
         "editor.rulers": [92],
         "files.eol": "\n"
     },
+    "julia.environmentPath": "r:\\JBSC\\Econometrics.jl",
 }
